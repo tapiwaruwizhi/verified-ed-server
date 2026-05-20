@@ -1,0 +1,173 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  role      Role     @default(STUDENT)
+  createdAt DateTime @default(now())
+
+  courses       Course[]     @relation("TeacherCourses")
+  enrollments   Enrollment[]
+  submissions   Submission[]
+  sessions      Session[]
+}
+
+
+
+model Course {
+  id          String   @id @default(uuid())
+  title       String
+  code        String?
+  subject     String?
+  gradeLevel  String?
+  description String?
+
+  color       String   @default("blue")
+  status      String   @default("active")
+
+  teacherId   String
+  teacher     User @relation("TeacherCourses", fields: [teacherId], references: [id])
+
+  assignments Assignment[]
+  enrollments Enrollment[]
+
+  createdAt   DateTime @default(now())
+}
+
+model Enrollment {
+  id        String @id @default(uuid())
+
+  studentId String
+  courseId  String
+
+  student   User   @relation(fields: [studentId], references: [id])
+  course    Course @relation(fields: [courseId], references: [id])
+
+  @@unique([studentId, courseId])
+}
+
+model Assignment {
+  id          String       @id @default(uuid())
+  title       String
+  content     String?
+  courseId    String
+  course      Course       @relation(fields: [courseId], references: [id])
+  status      String?
+
+  dueDate     DateTime?
+  maxGrade    Int          @default(100)
+  wordTarget  Int?
+
+  submissions Submission[]
+  sessions    Session[]
+
+  createdAt   DateTime     @default(now())
+}
+
+model Submission {
+  id           String   @id @default(uuid())
+  content      String
+  studentId    String
+  assignmentId String
+  createdAt    DateTime @default(now())
+
+  sessionId    String?
+  session      Session?  @relation(fields: [sessionId], references: [id])
+
+  student    User       @relation(fields: [studentId], references: [id])
+  assignment Assignment @relation(fields: [assignmentId], references: [id])
+   integrityReport IntegrityReport?
+}
+
+model IntegrityReport {
+  id            String   @id @default(uuid())
+
+  submissionId  String   @unique
+  submission    Submission @relation(fields: [submissionId], references: [id])
+
+  // Scores (0–1 or 0–100 depending on your choice)
+  plagiarismScore   Float?
+  aiScore           Float?
+  behaviorScore     Float?
+  writingStyleScore Float?
+
+  // Aggregated final score
+  overallScore      Float?
+
+  // Explainability
+  flags             Json?
+  summary           String?
+
+  // Optional raw outputs
+  aiAnalysisRaw     Json?
+  similarityMatches Json?
+
+  createdAt         DateTime @default(now())
+}
+
+model Session {
+  id              String   @id @default(uuid())
+
+  studentId       String
+  student         User     @relation(fields: [studentId], references: [id])
+
+  assignmentId    String
+  assignment      Assignment @relation(fields: [assignmentId], references: [id])
+
+  startTime       DateTime
+  endTime         DateTime?
+  finalText       String?
+
+  // Analytics
+  wordCount       Int      @default(0)
+  netWritingTime  Int      @default(0) // seconds
+  pasteCount      Int      @default(0)
+  
+    typingSpeed     Float?   // chars/sec
+  burstTyping     Int?     // large inserts count
+  avgPauseTime    Float?   // seconds between inputs
+  
+  focusLostCount  Int      @default(0)
+  integrityScore  Int      @default(100)
+
+  grade           Int?
+  feedback        String?
+  status          String   @default("in_progress")
+
+  events          Event[]
+
+  createdAt       DateTime @default(now())
+
+  @@index([studentId])
+  @@index([assignmentId])
+}
+
+model Event {
+  id          String   @id @default(uuid())
+  sessionId   String
+  session     Session  @relation(fields: [sessionId], references: [id])
+  
+  timestamp   Int      // ms from session start
+  type        String   // "typing" | "paste" | "focus_lost" | "focus_return"
+  delta       Json?    // store Quill delta
+  snapshot    Json?    //  document state
+
+
+  createdAt   DateTime @default(now())
+
+  @@index([sessionId])
+}
+
+enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+}
